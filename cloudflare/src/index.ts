@@ -215,12 +215,11 @@ export default {
       const authUrl =
         String(data.authUrl ?? data.auth_url ?? data.url ?? "") ||
         `${GLOBAL_BASE}/login?state=${state}`;
-      const loginId = `wbo_${crypto.randomUUID().replace(/-/g, "")}`;
-      await kvPut(
-        env,
-        `oauth:${loginId}`,
-        JSON.stringify({ state, expires_at: Date.now() + OAUTH_TTL_SEC * 1000 })
-      );
+      const payloadObj = { state, expires_at: Date.now() + OAUTH_TTL_SEC * 1000 };
+      const loginId = `wbo_${btoa(JSON.stringify(payloadObj))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "")}`;
       return jsonResponse({
         ok: true,
         login_id: loginId,
@@ -235,17 +234,24 @@ export default {
         label?: string;
       };
       const loginId = String(body.login_id ?? "");
-      const rawSess = await kvGet(env, `oauth:${loginId}`);
-      if (!rawSess) {
+      let sess: { state: string; expires_at: number } | null = null;
+      if (loginId.startsWith("wbo_")) {
+        try {
+          const b64 = loginId.slice(4).replace(/-/g, "+").replace(/_/g, "/");
+          const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+          sess = JSON.parse(atob(padded)) as { state: string; expires_at: number };
+        } catch {
+          sess = null;
+        }
+      }
+      if (!sess || !sess.state) {
         return jsonResponse({
           ok: true,
           done: true,
           error: "Login session not found; start login again",
         });
       }
-      const sess = JSON.parse(rawSess) as { state: string; expires_at: number };
       if (sess.expires_at <= Date.now()) {
-        await kvDelete(env, `oauth:${loginId}`);
         return jsonResponse({
           ok: true,
           done: true,
@@ -258,11 +264,10 @@ export default {
       );
       const envJson = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
       const data = (envJson.data ?? envJson) as Record<string, unknown>;
-      const accessToken = String(data.accessToken ?? "");
+      const accessToken = String(data.accessToken ?? data.access_token ?? "");
       if (!accessToken) {
         return jsonResponse({ ok: true, done: false });
       }
-      await kvDelete(env, `oauth:${loginId}`);
 
       const payload = decodeJwtPayload(accessToken);
       const uid = String(payload.sub ?? payload.preferred_username ?? crypto.randomUUID().slice(0, 8));
