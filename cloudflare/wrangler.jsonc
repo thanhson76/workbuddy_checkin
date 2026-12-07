@@ -1,31 +1,12 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "workbuddy-checkin-panel",
+  "name": "workbuddy-checkin",
   "main": "src/index.ts",
   "compatibility_date": "2025-04-01",
-  "compatibility_flags": ["nodejs_compat"],
-  "containers": [
-    {
-      "class_name": "WorkBuddyPanelContainer",
-      "image": "../Dockerfile",
-      "max_instances": 1,
-      "instance_type": "basic"
-    }
-  ],
-  "durable_objects": {
-    "bindings": [
-      {
-        "class_name": "WorkBuddyPanelContainer",
-        "name": "PANEL_CONTAINER"
-      }
-    ]
+  "assets": {
+    "directory": "../panel/static",
+    "binding": "ASSETS"
   },
-  "migrations": [
-    {
-      "new_sqlite_classes": ["WorkBuddyPanelContainer"],
-      "tag": "v1"
-    }
-  ],
   "triggers": {
     "crons": ["0 0 * * *"]
   }
