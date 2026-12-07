@@ -1,11 +1,11 @@
-/* WorkBuddy Auto Check-in Panel · 精密交互与视觉增强脚本（零外部依赖） */
+﻿/* WorkBuddy Auto Check-in Panel · 精密交互与视觉增强脚本（零外部依赖） */
 (function () {
   "use strict";
 
   const PAGE_META = {
-    overview: ["Overview", "Account overview, Beijing-time schedule and latest runs"],
+    overview: ["Overview", "Account overview, Ho Chi Minh-time schedule and latest runs"],
     accounts: ["Accounts & credentials", "Global Google login, renewal, enable/pause and import"],
-    schedule: ["Schedule & policy", "Visual 24-hour Beijing-time schedule and policy tuning"],
+    schedule: ["Schedule & policy", "Visual 24-hour Ho Chi Minh-time schedule and policy tuning"],
     logs: ["Run logs", "Highlighted masked log terminal with keyword filter and live tracking"],
     system: ["Notifications & system", "Notifications, engine updates and access security"],
   };
@@ -51,7 +51,7 @@
     ["dingtalk_secret", "DingTalk signing secret (optional)", "Enter when signing is enabled"],
   ];
 
-  // 与后端默认三档对齐的推荐调度方案（Beijing time）
+  // 与后端默认三档对齐的推荐调度方案（Ho Chi Minh time）
   const RECOMMENDED_SCHEDULES = [
     { id: "sch-morning", name: "Morning check-in", time: "07:00", mode: "full", enabled: true },
     { id: "sch-noon", name: "Midday catch-up", time: "12:00", mode: "full", enabled: true },
@@ -238,7 +238,7 @@
   function getBeijingDateParts() {
     const now = new Date();
     const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
-    const bj = new Date(utcMs + 8 * 3600000);
+    const bj = new Date(utcMs + 7 * 3600000);
     const hh = bj.getHours();
     const mm = bj.getMinutes();
     const ss = bj.getSeconds();
@@ -721,7 +721,7 @@
   function getBeijingDateKey(offsetDays) {
     const now = new Date();
     const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
-    const bj = new Date(utcMs + 8 * 3600000 + (offsetDays || 0) * 86400000);
+    const bj = new Date(utcMs + 7 * 3600000 + (offsetDays || 0) * 86400000);
     const pad = (x) => (x < 10 ? "0" + x : String(x));
     const y = bj.getFullYear();
     const m = pad(bj.getMonth() + 1);
@@ -749,7 +749,7 @@
         };
       });
     }
-    // 兼容未提供 daily_trend 的后端版本：按近 7 days leftBeijing time日期从 recent_runs 兜底聚合
+    // 兼容未提供 daily_trend 的后端版本：按近 7 days leftHo Chi Minh time日期从 recent_runs 兜底聚合
     const buckets = [];
     const byDate = {};
     for (let offset = -6; offset <= 0; offset++) {
@@ -773,7 +773,7 @@
   }
 
   function formatTrendDayDetail(item) {
-    if (!item) return "Daily results in Beijing time; hover or tap a bar for details";
+    if (!item) return "Daily results in Ho Chi Minh time; hover or tap a bar for details";
     if (!item.total) return item.date + ": no completed runs that day";
     const parts = ["Success " + item.success];
     if (item.partial > 0) parts.push("Partial " + item.partial);
@@ -801,7 +801,7 @@
     }
     if (detailEl) {
       detailEl.textContent = sumTotal > 0
-        ? "Daily results in Beijing time; hover or tap a bar for details"
+        ? "Daily results in Ho Chi Minh time; hover or tap a bar for details"
         : "No completed check-ins in the last 7 days; the daily trend will appear after a run";
     }
 
@@ -2808,7 +2808,7 @@
         const header = [
           "# WorkBuddy Auto Check-in Panel · masked run log export",
           "# Run ID: #" + state.selectedRunId,
-          "# Exported (Beijing time): " + getBeijingDateKey(0).date + " " + getBeijingDateParts().text,
+          "# Exported (Ho Chi Minh time): " + getBeijingDateKey(0).date + " " + getBeijingDateParts().text,
           "# Lines: " + state.liveLines.length,
           "------------------------------------------------------------",
           "",
