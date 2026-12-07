@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WorkBuddy Auto Check-in Panel</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- 顶部极细氛围光晕（克制通透，不喧宾夺主） -->
+  <div class="ambient-glow" aria-hidden="true"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- 登录遮罩层 -->
+  <section id="login-view" class="login-shell hidden" aria-label="Admin login">
+    <div class="login-grid-bg" aria-hidden="true"></div>
+    <div class="login-card">
+      <div class="login-theme-corner">
+        <button id="btn-login-theme" type="button" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">
+          <svg class="ico ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="ico ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+      <div class="login-brand">
+        <div class="brand-mark brand-mark-lg" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none">
+            <rect x="2" y="2" width="24" height="24" rx="7" stroke="currentColor" stroke-width="1.8" opacity="0.35"/>
+            <path d="M8.5 14.5 12.2 18.2 19.8 10.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1>WorkBuddy Auto Check-in Console</h1>
+          <p class="muted">Global check-in automation · lightweight self-hosted</p>
+        </div>
+      </div>
+
+      <div class="login-pills">
+        <span class="micro-pill">Local credential vault</span>
+        <span class="micro-pill">Global auto check-in</span>
+        <span class="micro-pill">Beijing-time schedule</span>
+      </div>
+
+      <form id="login-form" class="stack-md" novalidate>
+        <label class="field">
+          <span>Admin password</span>
+          <div class="pwd-input-wrap">
+            <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter the install or custom password" required>
+            <button id="btn-toggle-pwd" type="button" class="pwd-eye-btn" title="Show or hide password" aria-label="Show password" aria-pressed="false">
+              <svg class="ico ico-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="ico ico-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+            </button>
+          </div>
+        </label>
+        <div id="login-error" class="alert alert-danger hidden" role="alert"></div>
+        <button id="login-submit" type="submit" class="btn btn-primary btn-lg btn-block">
+          <span>Open console</span>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </button>
+      </form>
+      <p class="login-tip muted">Forgot the password? Run the install script's reset-password command on the server to reset it instantly.</p>
+    </div>
+  </section>
+
+  <!-- 主应用控制台 -->
+  <div id="app-view" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="sidebar-brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none">
+              <rect x="2" y="2" width="24" height="24" rx="7" stroke="currentColor" stroke-width="1.8" opacity="0.35"/>
+              <path d="M8.5 14.5 12.2 18.2 19.8 10.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title">Auto check-in</div>
+            <div id="sidebar-version" class="brand-sub">Global · Loading</div>
+          </div>
+        </div>
+
+        <div class="clock-widget">
+          <div class="clock-label">
+            <span class="live-dot"></span>
+            <span>Beijing time</span>
+          </div>
+          <div id="live-beijing-clock" class="clock-digits">--:--:--</div>
+        </div>
+
+        <nav class="nav-list" aria-label="Main navigation">
+          <button type="button" class="nav-item active" data-tab="overview" aria-current="page">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+            <span class="nav-label">Overview</span>
+            <kbd class="kbd">1</kbd>
+          </button>
+          <button type="button" class="nav-item" data-tab="accounts">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6m3-3h-6"/></svg>
+            <span class="nav-label">Accounts & credentials</span>
+            <span id="nav-badge-accounts" class="nav-count">0</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="schedule">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span class="nav-label">Schedule & policy</span>
+            <kbd class="kbd">3</kbd>
+          </button>
+          <button type="button" class="nav-item" data-tab="logs">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            <span class="nav-label">Run logs</span>
+            <kbd class="kbd">4</kbd>
+          </button>
+          <button type="button" class="nav-item" data-tab="system">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span class="nav-label">Notifications & system</span>
+            <kbd class="kbd">5</kbd>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="next-run-card">
+          <div class="next-run-head">
+            <span class="next-run-k">Next run</span>
+            <span id="sidebar-next-badge" class="dot-status dot-ok"></span>
+          </div>
+          <div id="sidebar-next-run" class="next-run-v">Calculating...</div>
+        </div>
+        <div class="sidebar-footer-actions">
+          <button id="btn-theme-toggle" type="button" class="btn btn-ghost btn-sm flex-1" title="Toggle light/dark theme">
+            <svg class="ico ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <svg class="ico ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <span id="theme-toggle-text">Light</span>
+          </button>
+          <button id="btn-logout" type="button" class="btn btn-ghost btn-sm flex-1">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span>Log out</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h2 id="page-title">Overview</h2>
+          <p id="page-subtitle" class="muted">Account assets, schedule timeline and recent runs</p>
+        </div>
+        <div class="topbar-actions">
+          <div id="active-run-banner" class="run-pill hidden" role="status">
+            <span class="pulse-dot"></span>
+            <span id="active-run-text">Run in progress</span>
+            <button id="btn-banner-log" type="button" class="btn btn-xs btn-ghost">Live log</button>
+            <button id="btn-banner-stop" type="button" class="btn btn-xs btn-danger">Stop</button>
+          </div>
+          <button id="btn-refresh-view" type="button" class="btn btn-ghost btn-sm" title="Press R to refresh">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            <span>Refresh</span>
+            <kbd class="kbd">R</kbd>
+          </button>
+        </div>
+      </header>
+
+      <!-- 面板 1：总览 -->
+      <section id="tab-overview" class="tab-panel">
+        <!-- 令牌到期/失效预警横幅 -->
+        <div id="expiry-alert-banner" class="expiry-banner hidden" role="alert">
+          <div class="expiry-banner-body">
+            <span class="expiry-banner-icon" aria-hidden="true">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </span>
+            <div class="expiry-banner-copy">
+              <strong id="expiry-banner-title">Credential health alerts</strong>
+              <p id="expiry-banner-desc" class="muted"></p>
+            </div>
+          </div>
+          <div class="btn-group">
+            <button id="btn-expiry-refresh-all" type="button" class="btn btn-xs btn-secondary">Refresh all tokens</button>
+            <button id="btn-expiry-inspect" type="button" class="btn btn-xs btn-primary">View alert accounts</button>
+          </div>
+        </div>
+
+        <!-- 核心指标仪表卡 -->
+        <div class="stat-grid">
+          <article class="stat-card">
+            <div class="stat-card-top">
+              <span class="stat-label">Accounts / enabled</span>
+              <span class="stat-icon stat-icon-emerald">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              </span>
+            </div>
+            <div id="stat-accounts" class="stat-value">0 / 0</div>
+            <div id="stat-accounts-sub" class="stat-sub muted">No accounts yet</div>
+          </article>
+
+          <article class="stat-card">
+            <div class="stat-card-top">
+              <span class="stat-label">Credential health</span>
+              <span id="stat-health-icon" class="stat-icon stat-icon-emerald">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+              </span>
+            </div>
+            <div id="stat-health" class="stat-value">0 / 0</div>
+            <div class="mini-progress-track"><div id="stat-health-bar" class="mini-progress-fill" style="width:0%"></div></div>
+            <div id="stat-health-sub" class="stat-sub muted">Includes refresh-token expiry alerts</div>
+          </article>
+
+          <article class="stat-card">
+            <div class="stat-card-top">
+              <span class="stat-label">Next auto check-in</span>
+              <span class="stat-icon stat-icon-sky">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              </span>
+            </div>
+            <div id="stat-next-time" class="stat-value">--:--</div>
+            <div id="stat-next-sub" class="stat-sub muted">Beijing-time schedule</div>
+          </article>
+
+          <article class="stat-card">
+            <div class="stat-card-top">
+              <span class="stat-label">Global engine & resources</span>
+              <span class="stat-icon stat-icon-amber">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3m6-3v3M9 20v3m6-3v3M20 9h3m-3 5h3M1 9h3m-3 5h3"/></svg>
+              </span>
+            </div>
+            <div id="stat-engine" class="stat-value">--</div>
+            <div id="stat-engine-sub" class="stat-sub muted">Service running</div>
+          </article>
+        </div>
+
+        <!-- 指令台 + 24 小时调度轨道 -->
+        <div class="command-grid">
+          <div class="card command-card">
+            <div class="command-head">
+              <div>
+                <h3>Quick actions</h3>
+                <p class="muted">Single-instance runs; rotated refresh tokens are written back to the vault atomically.</p>
+              </div>
+            </div>
+            <div class="command-btn-row">
+              <button type="button" class="btn btn-primary" data-quick-run="full">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                <span>Run full check-in now</span>
+              </button>
+              <button type="button" class="btn btn-secondary" data-quick-run="query">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <span>Query assets only</span>
+              </button>
+              <button type="button" class="btn btn-secondary" data-quick-run="refresh">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+                <span>Refresh all tokens</span>
+              </button>
+              <button type="button" class="btn btn-ghost" data-quick-run="sign_retry">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4"/></svg>
+                <span>Check-in retry</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="card timeline-card">
+            <div class="timeline-head">
+              <div>
+                <h3>Today's 24-hour schedule</h3>
+                <p class="muted">Shaded area is the 23:00-08:00 night activity window</p>
+              </div>
+              <button id="btn-goto-schedule" type="button" class="btn btn-xs btn-ghost">Edit schedule</button>
+            </div>
+            <div id="overview-timeline" class="day-timeline"></div>
+          </div>
+        </div>
+
+        <!-- Last 7 days trend -->
+        <div id="overview-trend-card" class="card trend-card">
+          <div class="trend-head">
+            <div>
+              <h3>Last 7 days trend</h3>
+              <p id="trend-hover-detail" class="muted">Daily results in Beijing time; hover or tap a bar for details</p>
+            </div>
+            <div class="trend-meta-right">
+              <span id="trend-summary-chip" class="micro-pill">No records in 7 days</span>
+              <div class="trend-legend" aria-label="Trend legend">
+                <span class="legend-item"><i class="legend-dot dot-ok"></i>Success</span>
+                <span class="legend-item"><i class="legend-dot dot-warn"></i>Partial</span>
+                <span class="legend-item"><i class="legend-dot dot-danger"></i>Failed</span>
+              </div>
+            </div>
+          </div>
+          <div id="overview-trend-chart" class="trend-chart" role="img" aria-label="Last 7 days trend chart"></div>
+        </div>
+
+        <!-- 账号资产网格 -->
+        <div class="section-header">
+          <div class="section-title-group">
+            <h3>Account assets & credential lifetime</h3>
+            <span id="overview-total-credits" class="credit-sum-chip hidden"></span>
+          </div>
+          <div class="btn-group">
+            <div id="overview-account-filters" class="seg-group" role="tablist" aria-label="Overview account filter">
+              <button type="button" class="seg-btn active" data-ov-filter="all">All</button>
+              <button type="button" class="seg-btn" data-ov-filter="attention">Alerts & expired</button>
+              <button type="button" class="seg-btn" data-ov-filter="healthy">Healthy</button>
+              <button type="button" class="seg-btn" data-ov-filter="paused">Paused</button>
+            </div>
+            <button id="btn-goto-add-account" type="button" class="btn btn-sm btn-primary">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Global login / Add account</span>
+            </button>
+          </div>
+        </div>
+        <div id="overview-accounts-grid" class="account-grid"></div>
+
+        <!-- 最近执行记录 -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Recent runs</h3>
+              <p class="muted">Per-account results parsed from real output</p>
+            </div>
+            <button id="btn-goto-logs" type="button" class="btn btn-xs btn-ghost">Open log terminal</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Started</th>
+                  <th>Trigger</th>
+                  <th>Mode</th>
+                  <th>Scope</th>
+                  <th>Result</th>
+                  <th>Duration</th>
+                  <th>Log</th>
+                </tr>
+              </thead>
+              <tbody id="overview-runs-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 面板 2：Accounts & credentials -->
+      <section id="tab-accounts" class="tab-panel hidden">
+        <div class="card command-card">
+          <div class="action-bar">
+            <div class="action-bar-info">
+              <h3>Global account vault</h3>
+              <p class="muted">Credentials stay in a restricted server directory (0600); the UI only shows masked data, never token plaintext.</p>
+              <label class="muted">Gmail address for the account being added (shown as the account name)
+                <input id="intl-add-label" type="email" placeholder="name@gmail.com" autocomplete="off">
+              </label>
+            </div>
+            <div class="btn-group">
+              <button id="btn-export-magpie" type="button" class="btn btn-secondary">
+                <span>Export accounts (Magpie JSON)</span>
+              </button>
+              <button id="btn-open-sms-modal" type="button" class="btn btn-primary">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                <span>Add global account (Google)</span>
+              </button>
+              <button id="btn-open-import-modal" type="button" class="btn btn-secondary hidden">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Bulk import</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="accounts-toolbar">
+            <div class="search-input-wrap accounts-search-wrap">
+              <svg class="ico search-leading-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input id="account-search-input" type="text" placeholder="Search masked ID, note, issuer or status..." autocomplete="off">
+              <button id="btn-clear-account-search" type="button" class="search-clear-btn hidden" title="Clear search" aria-label="Clear account search">×</button>
+            </div>
+            <div id="account-status-filters" class="filter-pill-group" role="tablist" aria-label="Filter by health">
+              <button type="button" class="filter-pill active" data-acc-filter="all">All <span class="pill-cnt" data-cnt-for="all">0</span></button>
+              <button type="button" class="filter-pill" data-acc-filter="healthy">Healthy <span class="pill-cnt" data-cnt-for="healthy">0</span></button>
+              <button type="button" class="filter-pill pill-warn" data-acc-filter="expiring">Expiring soon <span class="pill-cnt" data-cnt-for="expiring">0</span></button>
+              <button type="button" class="filter-pill pill-danger" data-acc-filter="expired">Credential expired <span class="pill-cnt" data-cnt-for="expired">0</span></button>
+              <button type="button" class="filter-pill" data-acc-filter="paused">Paused <span class="pill-cnt" data-cnt-for="paused">0</span></button>
+            </div>
+            <div class="accounts-sort-wrap">
+              <label for="account-sort-select" class="sr-only">Sort accounts</label>
+              <select id="account-sort-select" class="sort-select" aria-label="Sort accounts">
+                <option value="priority">Sort: alerts & expiry first</option>
+                <option value="credits_desc">Sort: credits high to low</option>
+                <option value="expiry_asc">Sort: token expiry soonest first</option>
+              </select>
+            </div>
+            <span id="accounts-filter-summary" class="filter-summary muted"></span>
+          </div>
+
+          <div id="accounts-batch-bar" class="batch-bar hidden">
+            <label class="batch-check-label">
+              <input id="acc-select-all" type="checkbox">
+              <span>Select all shown</span>
+            </label>
+            <span id="acc-selected-count" class="batch-count muted">0 accounts selected</span>
+            <div class="btn-group batch-actions">
+              <button id="btn-batch-enable" type="button" class="btn btn-xs btn-secondary" disabled>Enable selected</button>
+              <button id="btn-batch-pause" type="button" class="btn btn-xs btn-ghost" disabled>Pause selected</button>
+              <button id="btn-batch-clear" type="button" class="btn btn-xs btn-ghost hidden">Clear selection</button>
+            </div>
+          </div>
+        </div>
+        <div id="accounts-manage-list" class="stack-md"></div>
+      </section>
+
+      <!-- 面板 3：Schedule & policy -->
+      <section id="tab-schedule" class="tab-panel hidden">
+        <div class="card stack-md">
+          <div class="card-header">
+            <div>
+              <h3>Automatic schedule (Beijing time)</h3>
+              <p class="muted">Keep the 23:30 slot to cover the night window; changes apply after saving.</p>
+            </div>
+            <label class="toggle-switch">
+              <input id="scheduler-enabled" type="checkbox">
+              <span class="toggle-track"></span>
+              <span class="toggle-label">Scheduler on/off</span>
+            </label>
+          </div>
+          <div id="schedule-timeline-preview" class="day-timeline"></div>
+          <div id="schedule-rows" class="stack-sm"></div>
+          <div class="schedule-actions-bar">
+            <div class="btn-group">
+              <button id="btn-add-schedule" type="button" class="btn btn-secondary">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>Add schedule slot</span>
+              </button>
+              <button id="btn-reset-recommended-schedules" type="button" class="btn btn-ghost">Restore recommended slots</button>
+              <button id="btn-save-scheduler" type="button" class="btn btn-primary">Save schedule</button>
+            </div>
+            <span id="schedule-count-chip" class="micro-pill">0 / 24 slots</span>
+          </div>
+        </div>
+
+        <form id="task-options-form" class="card stack-md" novalidate>
+          <div class="card-header">
+            <div>
+              <h3>Check-in run policy</h3>
+              <p class="muted">Fine-tune task filtering, pacing, activity fallback and log retention.</p>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <label class="field">
+              <span>Task allowlist (empty = run all)</span>
+              <input id="opt-tasks" type="text" placeholder="e.g. checkin,travel,chat_5">
+            </label>
+            <label class="field">
+              <span>Task blocklist</span>
+              <input id="opt-skip-tasks" type="text" placeholder="e.g. lottery,redeem">
+            </label>
+            <label class="field">
+              <span>Mini-program chat interval (sec, 5-180)</span>
+              <input id="opt-mp-gap" type="number" min="5" max="180" value="45" required>
+            </label>
+            <label class="field">
+              <span>Write action interval (sec, 1.0-10.0)</span>
+              <input id="opt-action-gap" type="number" min="1" max="10" step="0.5" value="1.5" required>
+            </label>
+            <label class="field">
+              <span>Max make-up cards per run (0 = unlimited)</span>
+              <input id="opt-makeup-max" type="number" min="0" max="31" value="0" required>
+            </label>
+            <label class="field">
+              <span>Run timeout (minutes, 5-180)</span>
+              <input id="opt-timeout" type="number" min="5" max="180" value="45" required>
+            </label>
+            <label class="field">
+              <span>Run history kept (10-1000)</span>
+              <input id="opt-keep-runs" type="number" min="10" max="1000" value="120" required>
+            </label>
+          </div>
+          <details class="task-cheat-sheet">
+            <summary>
+              <span>Common task aliases (tap to fill allowlist/blocklist)</span>
+              <span class="cheat-summary-hint muted">Comma-separated · case-insensitive</span>
+            </summary>
+            <div id="task-alias-grid" class="task-alias-grid"></div>
+          </details>
+          <div class="switch-card-grid">
+            <label class="toggle-card">
+              <div class="toggle-card-copy">
+                <strong>Daily activity chat fallback</strong>
+                <span class="muted">Send one chat if today's activity is not lit</span>
+              </div>
+              <span class="toggle-switch">
+                <input id="opt-activity-fallback" type="checkbox">
+                <span class="toggle-track"></span>
+              </span>
+            </label>
+            <label class="toggle-card">
+              <div class="toggle-card-copy">
+                <strong>Force real chat to light activity</strong>
+                <span class="muted">Extra free-model chat each run to ensure activity count</span>
+              </div>
+              <span class="toggle-switch">
+                <input id="opt-activity-force" type="checkbox">
+                <span class="toggle-track"></span>
+              </span>
+            </label>
+            <label class="toggle-card">
+              <div class="toggle-card-copy">
+                <strong>Skip desktop fingerprint tasks</strong>
+                <span class="muted">Only run cloud and mini-program tasks</span>
+              </div>
+              <span class="toggle-switch">
+                <input id="opt-no-desktop" type="checkbox">
+                <span class="toggle-track"></span>
+              </span>
+            </label>
+          </div>
+          <div>
+            <button id="btn-save-task-options" type="submit" class="btn btn-primary">Save policy</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 面板 4：Run logs -->
+      <section id="tab-logs" class="tab-panel hidden">
+        <div class="logs-layout">
+          <div class="card logs-list-card">
+            <div class="card-header">
+              <h3>Run history</h3>
+              <div class="btn-group">
+                <button id="btn-clear-runs" type="button" class="btn btn-xs btn-ghost">Clear history</button>
+                <button id="btn-reload-runs" type="button" class="btn btn-xs btn-ghost">Refresh</button>
+              </div>
+            </div>
+            <div id="runs-sidebar-list" class="runs-list"></div>
+          </div>
+
+          <div class="card logs-viewer-card">
+            <div class="terminal-topbar">
+              <div class="terminal-title-group">
+                <div class="terminal-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+                <div class="terminal-title-text">
+                  <h3 id="log-viewer-title">Select a run</h3>
+                  <p id="log-viewer-meta" class="muted">Select a record on the left to view the full masked log</p>
+                </div>
+              </div>
+              <div class="btn-group terminal-head-actions">
+                <button id="btn-log-follow" type="button" class="btn btn-xs btn-ghost hidden">Back to bottom</button>
+                <button id="btn-log-stop" type="button" class="btn btn-xs btn-danger hidden">Stop run</button>
+                <button id="btn-export-log" type="button" class="btn btn-xs btn-ghost">Export log</button>
+                <button id="btn-delete-run" type="button" class="btn btn-xs btn-danger hidden">Delete record</button>
+                <button id="btn-copy-log" type="button" class="btn btn-xs btn-secondary">Copy all</button>
+              </div>
+            </div>
+
+            <div class="terminal-toolbar">
+              <div class="seg-group" id="log-filter-pills" role="tablist" aria-label="Log level filter">
+                <button type="button" class="seg-btn active" data-log-filter="all">All logs</button>
+                <button type="button" class="seg-btn" data-log-filter="err">Alerts & failures only</button>
+                <button type="button" class="seg-btn" data-log-filter="summary">Credits & summary only</button>
+              </div>
+              <div class="terminal-search-group">
+                <span id="log-match-count" class="log-match-meta muted"></span>
+                <div class="search-input-wrap log-search-wrap">
+                  <svg class="ico search-leading-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input id="log-search-input" class="log-search" type="text" placeholder="Filter and highlight keywords..." autocomplete="off">
+                  <button id="btn-clear-log-search" type="button" class="search-clear-btn hidden" title="Clear log search" aria-label="Clear log search">×</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="log-viewer-console" class="log-console" role="log" aria-live="polite">
+              <div class="log-empty">No record selected.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 面板 5：Notifications & system -->
+      <section id="tab-system" class="tab-panel hidden">
+        <form id="notify-form" class="card stack-md" novalidate>
+          <div class="card-header">
+            <div>
+              <h3>Notifications</h3>
+              <p class="muted">Keys are shown masked; leave blank to keep, tick clear then save to erase.</p>
+            </div>
+            <button id="btn-test-notify" type="button" class="btn btn-secondary">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              <span>Send test notification</span>
+            </button>
+          </div>
+          <div class="field">
+            <span>Notification trigger</span>
+            <input id="notify-policy" type="hidden" value="fail">
+            <div class="policy-segment" id="notify-policy-segment">
+              <button type="button" class="policy-opt active" data-policy="fail">
+                <strong>Only on errors or failures</strong>
+                <span>Recommended · quiet unless something breaks</span>
+              </button>
+              <button type="button" class="policy-opt" data-policy="always">
+                <strong>Notify after every check-in</strong>
+                <span>Send full credits and streak summary each run</span>
+              </button>
+              <button type="button" class="policy-opt" data-policy="off">
+                <strong>Disable external notifications</strong>
+                <span>Keep records in panel logs only</span>
+              </button>
+            </div>
+          </div>
+          <div id="notify-fields-grid" class="form-grid-2"></div>
+          <div id="notify-test-result" class="alert hidden" role="status"></div>
+          <div>
+            <button id="btn-save-notify" type="submit" class="btn btn-primary">Save notification settings</button>
+          </div>
+        </form>
+
+        <div class="card stack-md">
+          <div class="card-header">
+            <div>
+              <h3>Upstream check-in engine</h3>
+              <p class="muted">Based on the open-source L0NE-6/WorkBuddy-Daily project (MIT); updates pass syntax and entry-point checks.</p>
+            </div>
+          </div>
+          <div id="engine-info-box" class="engine-meta-grid"></div>
+          <div id="engine-update-msg" class="alert hidden" role="status"></div>
+          <div class="btn-group">
+            <button id="btn-check-engine" type="button" class="btn btn-secondary">Check for updates</button>
+            <button id="btn-update-engine" type="button" class="btn btn-primary">Safely update to latest</button>
+          </div>
+        </div>
+
+        <div class="card stack-md">
+          <div class="card-header">
+            <div>
+              <h3>Panel access security</h3>
+              <p class="muted">Changing the admin password or signing out invalidates all browser sessions immediately.</p>
+            </div>
+            <button id="btn-logout-all" type="button" class="btn btn-danger">Sign out all sessions</button>
+          </div>
+          <form id="password-form" class="form-grid-3" novalidate>
+            <label class="field">
+              <span>Current password</span>
+              <input id="pwd-old" type="password" autocomplete="current-password" required>
+            </label>
+            <label class="field">
+              <span>New password (min 8 chars)</span>
+              <input id="pwd-new" type="password" autocomplete="new-password" minlength="8" required>
+            </label>
+            <label class="field">
+              <span>Confirm new password</span>
+              <input id="pwd-confirm" type="password" autocomplete="new-password" minlength="8" required>
+            </label>
+            <div class="form-span-full">
+              <button id="btn-save-password" type="submit" class="btn btn-primary">Update admin password</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 弹窗：SMS code登录 -->
+  <div id="modal-sms" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-sms-title">
+    <div class="modal-card" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-sms-title">SMS login (China)</h3>
+          <p class="muted">Direct official SMS API with token validation</p>
+        </div>
+        <button type="button" class="btn-close" data-close-modal="modal-sms" aria-label="Close">×</button>
+      </div>
+      <form id="sms-login-form" class="stack-md" novalidate>
+        <label class="field">
+          <span>China mobile number</span>
+          <div class="inline-input">
+            <input id="sms-phone" type="tel" inputmode="tel" maxlength="24" placeholder="e.g. 13800138000 (+86 supported)" required>
+            <button id="btn-send-sms" type="button" class="btn btn-secondary">Send code</button>
+          </div>
+        </label>
+        <label class="field">
+          <span>SMS code</span>
+          <input id="sms-code" type="text" inputmode="numeric" maxlength="12" placeholder="Enter the numeric code" required>
+        </label>
+        <label class="field">
+          <span>Account note (optional)</span>
+          <input id="sms-remark" type="text" maxlength="40" placeholder="e.g. Main / Backup">
+        </label>
+        <label class="toggle-switch">
+          <input id="sms-verify-refresh" type="checkbox" checked>
+          <span class="toggle-track"></span>
+          <span class="toggle-label">Verify refresh token after login (recommended)</span>
+        </label>
+        <div id="sms-feedback" class="alert hidden" role="alert"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-sms">Cancel</button>
+          <button id="btn-sms-submit" type="submit" class="btn btn-primary">Log in and save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 弹窗：批量导入凭据 -->
+  <div id="modal-import" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-import-title">
+    <div class="modal-card" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-import-title">Bulk credential import</h3>
+          <p class="muted">Blocks encrypted envelopes, reversed tokens and unsupported issuers</p>
+        </div>
+        <button type="button" class="btn-close" data-close-modal="modal-import" aria-label="Close">×</button>
+      </div>
+      <form id="import-form" class="stack-md" novalidate>
+        <label class="field">
+          <span>Credentials (one per line: phone:access:refresh or access:refresh)</span>
+          <textarea id="import-raw" rows="6" placeholder="One credential per line; blank and # lines are ignored" required></textarea>
+        </label>
+        <label class="field">
+          <span>Note for single import (optional)</span>
+          <input id="import-remark" type="text" maxlength="40" placeholder="e.g. Migrated main account">
+        </label>
+        <div id="import-feedback" class="alert hidden" role="alert"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-import">Cancel</button>
+          <button id="btn-import-submit" type="submit" class="btn btn-primary">Validate and import</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 弹窗：Edit account note（替代原生浏览器输入弹窗） -->
+  <div id="modal-remark" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-remark-title">
+    <div class="modal-card modal-card-sm" tabindex="-1">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-remark-title">Edit account note</h3>
+          <p id="remark-account-label" class="muted">Set a recognizable label; leave blank to clear</p>
+        </div>
+        <button type="button" class="btn-close" data-close-modal="modal-remark" aria-label="Close">×</button>
+      </div>
+      <form id="remark-form" class="stack-md" novalidate>
+        <div class="field">
+          <div class="field-head-row">
+            <span>Note</span>
+            <span id="remark-char-count" class="char-counter">0 / 40</span>
+          </div>
+          <input id="remark-input" type="text" maxlength="40" placeholder="e.g. Main, Test (blank clears)" autocomplete="off">
+        </div>
+        <div id="remark-feedback" class="alert hidden" role="alert"></div>
+        <div class="modal-footer">
+          <button id="btn-remark-clear" type="button" class="btn btn-ghost">Clear</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-remark">Cancel</button>
+          <button id="btn-remark-submit" type="submit" class="btn btn-primary">Save note</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 弹窗：统一操作确认框（替代原生浏览器确认弹窗） -->
+  <div id="modal-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title" aria-describedby="modal-confirm-desc">
+    <div class="modal-card modal-card-sm" tabindex="-1">
+      <div class="confirm-hero">
+        <span id="modal-confirm-icon" class="confirm-icon is-warn" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </span>
+        <div class="confirm-copy">
+          <h3 id="modal-confirm-title">Confirm action</h3>
+          <p id="modal-confirm-desc" class="muted"></p>
+        </div>
+        <button type="button" class="btn-close" data-close-modal="modal-confirm" aria-label="Close">×</button>
+      </div>
+      <div id="modal-confirm-extra" class="confirm-note hidden"></div>
+      <div class="modal-footer">
+        <button id="btn-confirm-cancel" type="button" class="btn btn-ghost" data-close-modal="modal-confirm">Cancel</button>
+        <button id="btn-confirm-ok" type="button" class="btn btn-danger">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
