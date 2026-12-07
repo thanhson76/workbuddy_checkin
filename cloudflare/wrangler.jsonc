@@ -8,6 +8,6 @@
     "binding": "ASSETS"
   },
   "triggers": {
-    "crons": ["0 0 * * *"]
+    "crons": ["0 23 * * *", "0 4 * * *", "30 15 * * *"]
   }
 }
