@@ -170,6 +170,13 @@ export default {
       const accounts = await getAccounts(env);
       const runs = await getRuns(env);
       return jsonResponse({
+        ok: true,
+        accounts: accounts.map((a) => ({
+          ...a,
+          masked_id: a.label,
+          note: a.label,
+          status: a.last_status ?? "healthy",
+        })),
         accounts_total: accounts.length,
         accounts_enabled: accounts.filter((a) => a.enabled).length,
         last_run: runs[0] ?? null,
