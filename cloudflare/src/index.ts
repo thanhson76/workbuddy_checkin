@@ -169,14 +169,21 @@ export default {
     if (path === "/api/overview") {
       const accounts = await getAccounts(env);
       const runs = await getRuns(env);
+      const publicAccounts = accounts.map((a) => ({
+        ...a,
+        masked_id: a.label,
+        masked_phone: a.label,
+        remark: a.label,
+        note: a.label,
+        health: a.enabled ? "healthy" : "disabled",
+        health_label: a.enabled ? "Healthy" : "Paused",
+        status: a.last_status ?? "healthy",
+        at_meta: { iss: a.domain ?? "www.workbuddy.ai" },
+        rt_meta: { iss: a.domain ?? "www.workbuddy.ai" },
+      }));
       return jsonResponse({
         ok: true,
-        accounts: accounts.map((a) => ({
-          ...a,
-          masked_id: a.label,
-          note: a.label,
-          status: a.last_status ?? "healthy",
-        })),
+        accounts: publicAccounts,
         accounts_total: accounts.length,
         accounts_enabled: accounts.filter((a) => a.enabled).length,
         last_run: runs[0] ?? null,
@@ -185,7 +192,22 @@ export default {
     }
 
     if (path === "/api/accounts" && request.method === "GET") {
-      return jsonResponse({ ok: true, accounts: await getAccounts(env) });
+      const accounts = await getAccounts(env);
+      return jsonResponse({
+        ok: true,
+        accounts: accounts.map((a) => ({
+          ...a,
+          masked_id: a.label,
+          masked_phone: a.label,
+          remark: a.label,
+          note: a.label,
+          health: a.enabled ? "healthy" : "disabled",
+          health_label: a.enabled ? "Healthy" : "Paused",
+          status: a.last_status ?? "healthy",
+          at_meta: { iss: a.domain ?? "www.workbuddy.ai" },
+          rt_meta: { iss: a.domain ?? "www.workbuddy.ai" },
+        })),
+      });
     }
 
     if (path === "/api/accounts/export.json" && request.method === "GET") {
