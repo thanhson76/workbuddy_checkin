@@ -8,8 +8,13 @@ interface Account {
   id: string;
   label: string;
   phone?: string;
+  email?: string;
+  uid?: string;
+  domain?: string;
   access_token: string;
   refresh_token: string;
+  expires_at_ms?: number;
+  refresh_expires_at_ms?: number;
   enabled: boolean;
   last_status?: string;
   last_credits?: number;
@@ -24,6 +29,11 @@ interface RunRecord {
   summary: string;
   logs: string[];
 }
+
+const GLOBAL_BASE = "https://www.workbuddy.ai";
+const API_PREFIX = "/v2/plugin";
+const CLIENT_UA = "CLI/2.63.2 CodeBuddy/2.63.2";
+const OAUTH_TTL_SEC = 600;
 
 const memStore = new Map<string, string>();
 
@@ -40,10 +50,25 @@ async function kvPut(env: Env, key: string, val: string): Promise<void> {
   }
 }
 
-function jsonResponse(data: unknown, status = 200): Response {
+async function kvDelete(env: Env, key: string): Promise<void> {
+  if (env.PANEL_KV) {
+    await env.PANEL_KV.delete(key);
+  } else {
+    memStore.delete(key);
+  }
+}
+
+function jsonResponse(
+  data: unknown,
+  status = 200,
+  extraHeaders: Record<string, string> = {}
+): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8" },
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      ...extraHeaders,
+    },
   });
 }
 
@@ -71,6 +96,18 @@ async function getRuns(env: Env): Promise<RunRecord[]> {
   }
 }
 
+function decodeJwtPayload(token: string): Record<string, unknown> {
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return {};
+    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    return JSON.parse(atob(padded)) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
 async function runCheckinJob(env: Env): Promise<RunRecord> {
   const accounts = await getAccounts(env);
   const enabled = accounts.filter((a) => a.enabled);
@@ -84,16 +121,16 @@ async function runCheckinJob(env: Env): Promise<RunRecord> {
 
   for (const acc of enabled) {
     try {
-      const resp = await fetch(
-        "https://workbuddy.tencent.com/billing/meter/checkin-activity-status",
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${acc.access_token}`,
-            "User-Agent": "WorkBuddy-CF-Worker/1.0",
-          },
-        }
-      );
+      const base = acc.domain?.includes("codebuddy.ai")
+        ? "https://www.codebuddy.ai"
+        : GLOBAL_BASE;
+      const resp = await fetch(`${base}/billing/meter/checkin-activity-status`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${acc.access_token}`,
+          "User-Agent": CLIENT_UA,
+        },
+      });
       run.logs.push(`[${acc.label}] status=${resp.status}`);
       acc.last_status = resp.ok ? "ok" : `http_${resp.status}`;
       acc.updated_at = new Date().toISOString();
@@ -141,13 +178,125 @@ export default {
     }
 
     if (path === "/api/accounts" && request.method === "GET") {
-      return jsonResponse({ accounts: await getAccounts(env) });
+      return jsonResponse({ ok: true, accounts: await getAccounts(env) });
+    }
+
+    if (path === "/api/accounts/export.json" && request.method === "GET") {
+      const accounts = await getAccounts(env);
+      return jsonResponse(
+        { accounts },
+        200,
+        { "Content-Disposition": 'attachment; filename="workbuddy-accounts.json"' }
+      );
+    }
+
+    if (path === "/api/accounts/intl/start" && request.method === "POST") {
+      const resp = await fetch(
+        `${GLOBAL_BASE}${API_PREFIX}/auth/state?platform=workbuddy`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "User-Agent": CLIENT_UA,
+          },
+          body: "{}",
+        }
+      );
+      const envJson = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+      const data = (envJson.data ?? envJson) as Record<string, unknown>;
+      const state = String(data.state ?? data.State ?? "");
+      if (!state) {
+        return jsonResponse(
+          { ok: false, message: "WorkBuddy did not issue a login state; try again later" },
+          502
+        );
+      }
+      const authUrl =
+        String(data.authUrl ?? data.auth_url ?? data.url ?? "") ||
+        `${GLOBAL_BASE}/login?state=${state}`;
+      const loginId = `wbo_${crypto.randomUUID().replace(/-/g, "")}`;
+      await kvPut(
+        env,
+        `oauth:${loginId}`,
+        JSON.stringify({ state, expires_at: Date.now() + OAUTH_TTL_SEC * 1000 })
+      );
+      return jsonResponse({
+        ok: true,
+        login_id: loginId,
+        auth_url: authUrl,
+        expires_in: OAUTH_TTL_SEC,
+      });
+    }
+
+    if (path === "/api/accounts/intl/poll" && request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as {
+        login_id?: string;
+        label?: string;
+      };
+      const loginId = String(body.login_id ?? "");
+      const rawSess = await kvGet(env, `oauth:${loginId}`);
+      if (!rawSess) {
+        return jsonResponse({
+          ok: true,
+          done: true,
+          error: "Login session not found; start login again",
+        });
+      }
+      const sess = JSON.parse(rawSess) as { state: string; expires_at: number };
+      if (sess.expires_at <= Date.now()) {
+        await kvDelete(env, `oauth:${loginId}`);
+        return jsonResponse({
+          ok: true,
+          done: true,
+          error: "Login timed out; start login again",
+        });
+      }
+      const resp = await fetch(
+        `${GLOBAL_BASE}${API_PREFIX}/auth/token?state=${encodeURIComponent(sess.state)}`,
+        { headers: { Accept: "application/json", "User-Agent": CLIENT_UA } }
+      );
+      const envJson = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+      const data = (envJson.data ?? envJson) as Record<string, unknown>;
+      const accessToken = String(data.accessToken ?? "");
+      if (!accessToken) {
+        return jsonResponse({ ok: true, done: false });
+      }
+      await kvDelete(env, `oauth:${loginId}`);
+
+      const payload = decodeJwtPayload(accessToken);
+      const uid = String(payload.sub ?? payload.preferred_username ?? crypto.randomUUID().slice(0, 8));
+      const label = String(body.label ?? "").trim() || String(payload.email ?? uid);
+      const nowMs = Date.now();
+      const expiresIn = Number(data.expiresIn ?? data.expires_in ?? 0);
+      const refreshExpiresIn = Number(data.refreshExpiresIn ?? data.refresh_expires_in ?? 0);
+
+      const accounts = await getAccounts(env);
+      const existingIdx = accounts.findIndex((a) => a.uid === uid || a.id === uid);
+      const account: Account = {
+        id: existingIdx >= 0 ? accounts[existingIdx].id : crypto.randomUUID().slice(0, 8),
+        label,
+        uid,
+        email: String(payload.email ?? ""),
+        domain: String(data.domain ?? "www.workbuddy.ai"),
+        access_token: accessToken,
+        refresh_token: String(data.refreshToken ?? ""),
+        expires_at_ms: expiresIn > 0 ? nowMs + expiresIn * 1000 : 0,
+        refresh_expires_at_ms: refreshExpiresIn > 0 ? nowMs + refreshExpiresIn * 1000 : 0,
+        enabled: true,
+        updated_at: new Date().toISOString(),
+      };
+      if (existingIdx >= 0) {
+        accounts[existingIdx] = account;
+      } else {
+        accounts.push(account);
+      }
+      await saveAccounts(env, accounts);
+      return jsonResponse({ ok: true, done: true, account });
     }
 
     if (path === "/api/accounts/import" && request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as {
-        lines?: string;
-      };
+      const body = (await request.json().catch(() => ({}))) as { lines?: string };
       const lines = (body.lines ?? "")
         .split(/\r?\n/)
         .map((l) => l.trim())
@@ -172,8 +321,28 @@ export default {
       return jsonResponse({ ok: true, added });
     }
 
+    if (path.startsWith("/api/accounts/") && request.method === "DELETE") {
+      const id = path.slice("/api/accounts/".length);
+      const accounts = await getAccounts(env);
+      const filtered = accounts.filter((a) => a.id !== id);
+      await saveAccounts(env, filtered);
+      return jsonResponse({ ok: true });
+    }
+
+    if (path.startsWith("/api/accounts/") && request.method === "PATCH") {
+      const id = path.slice("/api/accounts/".length);
+      const body = (await request.json().catch(() => ({}))) as Partial<Account>;
+      const accounts = await getAccounts(env);
+      const target = accounts.find((a) => a.id === id);
+      if (!target) return jsonResponse({ ok: false, message: "Not found" }, 404);
+      if (typeof body.enabled === "boolean") target.enabled = body.enabled;
+      if (typeof body.label === "string" && body.label.trim()) target.label = body.label.trim();
+      await saveAccounts(env, accounts);
+      return jsonResponse({ ok: true, account: target });
+    }
+
     if (path === "/api/runs" && request.method === "GET") {
-      return jsonResponse({ runs: await getRuns(env) });
+      return jsonResponse({ ok: true, runs: await getRuns(env) });
     }
 
     if (path === "/api/runs/start" && request.method === "POST") {
