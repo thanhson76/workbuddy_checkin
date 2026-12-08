@@ -7,13 +7,13 @@
     "directory": "../panel/static",
     "binding": "ASSETS"
   },
-  // Create once: npx wrangler kv namespace create PANEL_KV
-  // Then replace REPLACE_WITH_YOUR_KV_ID below with the returned id.
-  // Without KV, accounts and sessions live only in memory and are lost on restart.
+  // KV namespace reused from the previous deployment (still holds
+  // the 'accounts' and 'runs' keys). Without KV, accounts and sessions
+  // live only in memory and are lost on restart.
   "kv_namespaces": [
     {
       "binding": "PANEL_KV",
-      "id": "REPLACE_WITH_YOUR_KV_ID"
+      "id": "b514245345e944919fe5ae695aab0115"
     }
   ],
   "triggers": {

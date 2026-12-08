@@ -57,6 +57,19 @@ Cloudflare, không đụng bản Python Fly.io và không đụng engine upstrea
      tài khoản và session chỉ nằm trong bộ nhớ và mất khi restart,
      `/api/health` sẽ cảnh báo.
 
+7. **Đổi mật khẩu trong panel nay có tác dụng** (sửa thêm 08/12/2026,
+   sau khi deploy lần đầu)
+   - Trước: `getAdminHash` kiểm tra secret `ADMIN_PASSWORD_HASH`
+     trước rồi mới kiểm tra KV, nên mật khẩu đổi trong panel đã
+     lưu vào KV (`admin_hash`) nhưng không bao giờ được dùng để
+     đăng nhập — mật khẩu cũ vẫn là mật khẩu duy nhất vào được.
+   - Sau: kiểm tra KV trước, secret chỉ còn là dự phòng lúc mới
+     cài. Mật khẩu đổi trong panel có hiệu lực ngay sau khi deploy
+     lại, không cần đặt lại secret.
+
+Hướng dẫn cài đặt đầy đủ từng bước xem `INSTALL.md` trong cùng
+thư mục này.
+
 ## Cài đặt secret (không commit secret vào repo)
 
 ```bash

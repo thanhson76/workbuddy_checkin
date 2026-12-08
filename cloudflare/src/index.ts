@@ -153,10 +153,14 @@ function decodeJwtPayload(token: string): Record<string, unknown> {
 // Compute it locally, never commit a password:  echo -n 'mat-khau' | sha256sum
 // WB_INIT_PASSWORD is only a first-boot fallback; set the hash secret instead.
 async function getAdminHash(env: Env): Promise<string | null> {
-  const fromEnv = (env.ADMIN_PASSWORD_HASH || "").trim();
-  if (fromEnv) return fromEnv;
+  // KV first: a password changed in the panel writes admin_hash to KV.
+  // The env secret is only the first-boot fallback. If the env secret
+  // kept priority, a changed password would be saved but never used
+  // for login (the old password would keep working instead).
   const stored = await kvGet(env, "admin_hash");
   if (stored) return stored.trim();
+  const fromEnv = (env.ADMIN_PASSWORD_HASH || "").trim();
+  if (fromEnv) return fromEnv;
   if (env.WB_INIT_PASSWORD) return "sha256:" + (await sha256Hex(env.WB_INIT_PASSWORD));
   return null;
 }
