@@ -2233,10 +2233,40 @@
     };
 
     $("btn-open-sms-modal").onclick = () => startIntlLogin();
+    // JSON file import: the file content is read here and sent as raw_text;
+    // the server detects JSON (export format, plain array or single object)
+    // and falls back to the text-line format otherwise.
+    let importFileText = "";
     $("btn-open-import-modal").onclick = () => {
       $("import-feedback").classList.add("hidden");
+      $("import-file").value = "";
+      $("import-file-info").classList.add("hidden");
+      importFileText = "";
       openModal("modal-import", $("import-raw"));
     };
+    $("import-file").addEventListener("change", async () => {
+      const file = $("import-file").files && $("import-file").files[0];
+      const info = $("import-file-info");
+      importFileText = "";
+      if (!file) { info.classList.add("hidden"); return; }
+      try {
+        const content = await file.text();
+        importFileText = content;
+        let countText = "could not parse as JSON";
+        try {
+          const parsed = JSON.parse(content);
+          const list = Array.isArray(parsed)
+            ? parsed
+            : (parsed && Array.isArray(parsed.accounts) ? parsed.accounts : [parsed]);
+          countText = String(list.length) + " account" + (list.length === 1 ? "" : "s");
+        } catch { /* not JSON; the server will try the text-line format */ }
+        info.textContent = `Selected ${file.name} (${countText} in file)`;
+        info.classList.remove("hidden");
+      } catch (e) {
+        info.textContent = "Could not read this file";
+        info.classList.remove("hidden");
+      }
+    });
 
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {
       btn.onclick = () => closeModal(btn.dataset.closeModal);
@@ -2440,36 +2470,47 @@
     $("import-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const fb = $("import-feedback");
-      const rawText = $("import-raw").value;
+      // A chosen JSON file wins; otherwise use the pasted text.
+      const source = (importFileText || $("import-raw").value || "").trim();
       fb.classList.add("hidden");
-      const validLines = rawText
-        .split(/\r?\n/)
-        .map((s) => s.trim())
-        .filter((s) => s && !s.startsWith("#"));
-      if (!validLines.length) {
+      if (!source) {
         fb.className = "alert alert-danger";
-        fb.textContent = "Paste at least one non-comment credential line";
+        fb.textContent = "Choose a JSON file or paste at least one credential line";
         fb.classList.remove("hidden");
         $("import-raw").focus();
         return;
       }
       setModalBusy(true);
       try {
-        await withBusyButton($("btn-import-submit"), "Validating import...", async () => {
-          const res = await api("/api/accounts/import", {
+        const res = await withBusyButton($("btn-import-submit"), "Validating import...", async () => {
+          return api("/api/accounts/import", {
             method: "POST",
             body: {
-              raw_text: rawText,
+              raw_text: source,
               remark: $("import-remark").value.trim(),
             },
           });
-          showToast(res.message || "Import succeeded");
-          $("import-raw").value = "";
-          $("import-remark").value = "";
         });
         setModalBusy(false);
-        closeModal("modal-import", true);
         await loadOverview(false);
+        // Partial failures come back with ok:true plus an errors list;
+        // keep the modal open so the user can see which entries failed.
+        if (res.errors && res.errors.length) {
+          fb.className = "alert alert-danger";
+          fb.textContent = (res.message || "Import finished with errors") + ": " +
+            res.errors.slice(0, 5).join("; ") +
+            (res.errors.length > 5 ? `; ... and ${res.errors.length - 5} more` : "");
+          fb.classList.remove("hidden");
+          showToast(res.message || "Import finished with errors", true);
+          return;
+        }
+        showToast(res.message || "Import succeeded");
+        $("import-raw").value = "";
+        $("import-remark").value = "";
+        $("import-file").value = "";
+        $("import-file-info").classList.add("hidden");
+        importFileText = "";
+        closeModal("modal-import", true);
       } catch (e) {
         setModalBusy(false);
         fb.className = "alert alert-danger";

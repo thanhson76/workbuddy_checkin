@@ -702,8 +702,13 @@
       </div>
       <form id="import-form" class="stack-md" novalidate>
         <label class="field">
-          <span>Credentials (one per line: phone:access:refresh or access:refresh)</span>
-          <textarea id="import-raw" rows="6" placeholder="One credential per line; blank and # lines are ignored" required></textarea>
+          <span>Import from a JSON file (exported workbuddy-accounts.json)</span>
+          <input id="import-file" type="file" accept=".json,application/json">
+        </label>
+        <p id="import-file-info" class="muted hidden"></p>
+        <label class="field">
+          <span>Or paste credentials (one per line: phone:access:refresh or access:refresh) — JSON also works here</span>
+          <textarea id="import-raw" rows="6" placeholder="One credential per line; blank and # lines are ignored. Or paste a workbuddy-accounts.json file content."></textarea>
         </label>
         <label class="field">
           <span>Note for single import (optional)</span>

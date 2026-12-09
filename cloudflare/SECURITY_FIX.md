@@ -67,6 +67,22 @@ Cloudflare, không đụng bản Python Fly.io và không đụng engine upstrea
      cài. Mật khẩu đổi trong panel có hiệu lực ngay sau khi deploy
      lại, không cần đặt lại secret.
 
+8. **Import tài khoản bằng file JSON** (thêm 09/12/2026)
+   - Trước: `/api/accounts/import` chỉ nhận dòng text
+     `phone:access:refresh` dán vào ô nhập, không đọc được file
+     JSON mà chính panel export ra.
+   - Sau: import nhận cả file JSON và nội dung JSON dán vào:
+     định dạng export `{format: "workbuddy-accounts", version: 1,
+     accounts: [...]}`, mảng JSON thuần `[...]`, một object tài
+     khoản `{...}`, hoặc mảng `accounts` gửi thẳng qua API.
+     Mỗi mục được kiểm tra accessToken / refreshToken, lấy uid và
+     email từ JWT khi có, hạn token nhận cả dạng ms, giây và ISO.
+     Tài khoản trùng uid được cập nhật token thay vì tạo trùng,
+     giữ nguyên trạng thái bật/tắt. File quá 1 MB, JSON sai cú
+     pháp, thiếu accessToken hoặc chứa envelope đã mã hóa đều bị
+     từ chối với lỗi từng mục, không làm hỏng các mục đúng.
+     Import vẫn yêu cầu đăng nhập admin như trước.
+
 Hướng dẫn cài đặt đầy đủ từng bước xem `INSTALL.md` trong cùng
 thư mục này.
 

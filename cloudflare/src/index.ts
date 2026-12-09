@@ -977,39 +977,168 @@ export default {
     }
 
     if (path === "/api/accounts/import" && request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as { lines?: string; raw_text?: string };
+      // Accepts three shapes (all require a signed-in admin):
+      //  1. body.accounts: a JSON array of account objects
+      //     (e.g. the file exported by /api/accounts/export.json)
+      //  2. raw_text / lines holding JSON: {format, accounts:[...]},
+      //     a plain array [...], or a single account object {...}
+      //  3. Text lines (unchanged): phone:access:refresh or access:refresh
+      const body = (await request.json().catch(() => ({}))) as {
+        lines?: string; raw_text?: string; accounts?: unknown;
+      };
       const text = String(body.lines ?? body.raw_text ?? "");
-      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (text.length > 1_000_000) {
+        return jsonResponse({ ok: false, message: "Import file is too large (max 1 MB)" }, 400);
+      }
       const accounts = await getAccounts(env);
       let added = 0;
+      let updated = 0;
       const errors: string[] = [];
-      for (const line of lines) {
-        if (line.includes("$wbEncrypted") || line.includes('"envelope"')) { errors.push("Encrypted envelope lines are not accepted; use Google login"); continue; }
-        const parts = line.split(":");
-        if (parts.length < 2) { errors.push("Invalid line: expected phone:access:refresh"); continue; }
-        const [phone, at, rt] = parts;
-        if (!at || at.length < 20 || /[\s\x00-\x1f]/.test(at)) { errors.push(`Invalid access token for ${phone}`); continue; }
-        const uid = String(decodeJwtPayload(at).preferred_username || decodeJwtPayload(at).sub || phone);
-        const existingIdx = accounts.findIndex((a) => a.uid === uid || a.id === uid);
+      const nowIso = () => new Date().toISOString();
+
+      const validToken = (t: unknown): t is string =>
+        typeof t === "string" && t.length >= 20 && !/[\s\x00-\x1f]/.test(t);
+
+      // expiresAt may be ms (as exported), seconds (JWT exp), or an ISO date.
+      const toMs = (v: unknown): number | undefined => {
+        if (typeof v === "number" && Number.isFinite(v) && v > 0) {
+          return v > 1e12 ? Math.floor(v) : v > 1e9 ? Math.floor(v * 1000) : undefined;
+        }
+        if (typeof v === "string" && v.trim()) {
+          const n = Date.parse(v);
+          return Number.isFinite(n) ? n : undefined;
+        }
+        return undefined;
+      };
+
+      // Shared upsert: new accounts are added; an existing account
+      // (same uid) keeps its id, added_at, enabled state and last run
+      // state and only gets fresh tokens + expiry.
+      const upsert = (fields: {
+        uid: string; label: string; phone?: string; email?: string;
+        nickname?: string; domain?: string; enterprise_id?: string;
+        access_token: string; refresh_token?: string;
+        expires_at_ms?: number; refresh_expires_at_ms?: number;
+      }) => {
+        const existingIdx = accounts.findIndex((a) => a.uid === fields.uid || a.id === fields.uid);
         const account: Account = {
           id: existingIdx >= 0 ? accounts[existingIdx].id : crypto.randomUUID().slice(0, 8),
-          label: phone,
-          phone,
-          uid,
-          email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(phone) ? phone : "",
-          domain: "www.workbuddy.ai",
-          access_token: at,
-          refresh_token: rt || "",
-          enabled: true,
-          updated_at: new Date().toISOString(),
-          added_at: existingIdx >= 0 ? accounts[existingIdx].added_at : new Date().toISOString(),
+          label: fields.label,
+          phone: fields.phone,
+          uid: fields.uid,
+          email: fields.email || "",
+          nickname: fields.nickname,
+          domain: fields.domain || "www.workbuddy.ai",
+          enterprise_id: fields.enterprise_id,
+          access_token: fields.access_token,
+          refresh_token: fields.refresh_token || "",
+          expires_at_ms: fields.expires_at_ms,
+          refresh_expires_at_ms: fields.refresh_expires_at_ms,
+          enabled: existingIdx >= 0 ? accounts[existingIdx].enabled : true,
+          updated_at: nowIso(),
+          added_at: existingIdx >= 0 ? accounts[existingIdx].added_at : nowIso(),
         };
-        if (existingIdx >= 0) accounts[existingIdx] = { ...accounts[existingIdx], ...account };
-        else accounts.push(account);
-        added++;
+        for (const k of Object.keys(account) as (keyof Account)[]) {
+          if (account[k] === undefined) delete account[k];
+        }
+        if (existingIdx >= 0) {
+          accounts[existingIdx] = { ...accounts[existingIdx], ...account };
+          updated++;
+        } else {
+          accounts.push(account);
+          added++;
+        }
+      };
+
+      // One JSON entry: the Magpie export format produced by
+      // /api/accounts/export.json, plus snake_case aliases.
+      const applyJsonEntry = (entry: unknown, index: number) => {
+        const label = `account #${index + 1}`;
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+          errors.push(`${label}: not an object`);
+          return;
+        }
+        const e = entry as Record<string, unknown>;
+        if (String(JSON.stringify(e)).includes("$wbEncrypted")) {
+          errors.push(`${label}: encrypted envelope entries are not accepted; use Google login`);
+          return;
+        }
+        const at = e.accessToken ?? e.access_token;
+        const rt = e.refreshToken ?? e.refresh_token;
+        if (!validToken(at)) { errors.push(`${label}: missing or invalid accessToken`); return; }
+        if (rt !== undefined && rt !== "" && !validToken(rt)) {
+          errors.push(`${label}: invalid refreshToken`); return;
+        }
+        const payload = decodeJwtPayload(String(at));
+        const uid = String(e.uid ?? e.id ?? payload.preferred_username ?? payload.sub ?? "");
+        if (!uid) { errors.push(`${label}: no uid and access token has no subject`); return; }
+        const email = String(e.email ?? e.nickname ?? payload.preferred_username ?? "");
+        const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+        upsert({
+          uid,
+          label: isEmail ? email : (String(e.nickname ?? "") || uid),
+          phone: typeof e.phone === "string" ? e.phone : undefined,
+          email: isEmail ? email : "",
+          nickname: typeof e.nickname === "string" ? e.nickname : undefined,
+          domain: typeof e.domain === "string" ? e.domain : "www.workbuddy.ai",
+          enterprise_id: typeof e.enterpriseId === "string"
+            ? e.enterpriseId
+            : (typeof e.enterprise_id === "string" ? e.enterprise_id : undefined),
+          access_token: String(at),
+          refresh_token: typeof rt === "string" ? rt : "",
+          expires_at_ms: toMs(e.expiresAt ?? e.expires_at_ms ?? e.expires_at ?? payload.exp),
+          refresh_expires_at_ms: toMs(e.refreshExpiresAt ?? e.refresh_expires_at_ms),
+        });
+      };
+
+      if (Array.isArray(body.accounts)) {
+        body.accounts.forEach((entry, i) => applyJsonEntry(entry, i));
+      } else {
+        const trimmed = text.trim();
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(trimmed);
+          } catch {
+            return jsonResponse({ ok: false, message: "Invalid JSON: could not parse the file" }, 400);
+          }
+          const list = Array.isArray(parsed)
+            ? parsed
+            : (parsed && typeof parsed === "object" && Array.isArray((parsed as Record<string, unknown>).accounts)
+              ? (parsed as Record<string, unknown>).accounts as unknown[]
+              : [parsed]);
+          list.forEach((entry, i) => applyJsonEntry(entry, i));
+        } else {
+          const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+          for (const line of lines) {
+            if (line.includes("$wbEncrypted") || line.includes('"envelope"')) {
+              errors.push("Encrypted envelope lines are not accepted; use Google login");
+              continue;
+            }
+            const parts = line.split(":");
+            if (parts.length < 2) { errors.push("Invalid line: expected phone:access:refresh"); continue; }
+            const [phone, at, rt] = parts;
+            if (!validToken(at)) { errors.push(`Invalid access token for ${phone}`); continue; }
+            if (rt && !validToken(rt)) { errors.push(`Invalid refresh token for ${phone}`); continue; }
+            const payload = decodeJwtPayload(at);
+            const uid = String(payload.preferred_username || payload.sub || phone);
+            upsert({
+              uid,
+              label: phone,
+              phone,
+              email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(phone) ? phone : "",
+              domain: "www.workbuddy.ai",
+              access_token: at,
+              refresh_token: rt || "",
+              expires_at_ms: toMs(payload.exp),
+            });
+          }
+        }
       }
       await saveAccounts(env, accounts);
-      return jsonResponse({ ok: true, added, errors });
+      const message = `Imported ${added} new, updated ${updated}` +
+        (errors.length ? `, ${errors.length} failed` : "");
+      return jsonResponse({ ok: true, added, updated, errors, message });
     }
 
     if (path.startsWith("/api/accounts/") && request.method === "DELETE") {

@@ -187,9 +187,18 @@ của `/api/health`. Dùng `curl` như trên để kiểm tra bản mới nhất
    ở bước 5.1.
 2. Đổi mật khẩu admin ngay trong panel nếu mật khẩu hiện tại
    là mật khẩu tạm.
-3. Thêm tài khoản WorkBuddy: tab Accounts → **Start Intl login**,
-   đăng nhập Google qua `workbuddy.ai` rồi chờ panel poll xong.
-   Tài khoản hiện Healthy mới là đã thêm xong.
+3. Thêm tài khoản WorkBuddy, 1 trong 2 cách:
+   - Đăng nhập Google: tab Accounts → **Start Intl login**,
+     đăng nhập Google qua `workbuddy.ai` rồi chờ panel poll xong.
+     Tài khoản hiện Healthy mới là đã thêm xong.
+   - Import file JSON: tab Accounts → **Import** → chọn file
+     `workbuddy-accounts.json` đã export từ panel này hoặc từ
+     Magpie (định dạng `{format: "workbuddy-accounts", version: 1,
+     accounts: [...]}`), hoặc dán nội dung file JSON vào ô nhập.
+     Panel báo số tài khoản thêm mới / cập nhật / lỗi từng mục.
+     Tài khoản đã có (cùng uid) sẽ được cập nhật token mới chứ
+     không tạo trùng. File JSON chứa token đăng nhập nên giữ riêng
+     tư, đừng gửi cho ai.
 4. Bấm **Run full check-in now** một lần để kiểm chứng ngay:
    log phải có dòng điểm danh / đã điểm danh hôm nay và số dư
    mới, không có token trong log. Sau lượt này thì credit, hạn
@@ -216,6 +225,29 @@ Secret và KV không bị deploy ghi đè. Chỉ chạy
 `wrangler secret put` lại khi anh muốn đổi mật khẩu admin gốc
 hoặc đổi key mã hóa (đổi key mã hóa sẽ làm token cũ không giải
 được, xem bước 5.2).
+
+### Tự động deploy khi push lên GitHub (GitHub Actions)
+
+Mặc định Cloudflare không tự theo dõi GitHub, nên trước đây deploy
+là chạy `wrangler deploy` bằng tay. Muốn sửa trên GitHub là
+Cloudflare tự cập nhật, bật workflow
+`.github/workflows/deploy.yml` trong repo:
+
+1. Tạo API Token Cloudflare theo bước 1 (quyền Workers Scripts
+   Edit và Workers KV Storage Edit).
+2. Vào repo GitHub → Settings → Secrets and variables → Actions →
+   New repository secret, thêm 2 secret:
+   - `CLOUDFLARE_API_TOKEN`: token vừa tạo
+   - `CLOUDFLARE_ACCOUNT_ID`: Account ID ở trang chính Dashboard
+3. Đẩy file workflow lên nhánh `main` cùng code.
+
+Từ đó mỗi lần push lên `main` có thay đổi trong `cloudflare/`,
+`panel/static/` hoặc chính file workflow, GitHub Actions sẽ tự
+chạy `npm ci`, `npm run typecheck` rồi `npx wrangler deploy`.
+Code lỗi TypeScript sẽ dừng ở bước typecheck, không lên
+production. Secret `ADMIN_PASSWORD_HASH` và
+`TOKEN_ENCRYPTION_KEY` không nằm trong repo và không bị workflow
+động tới; deploy lại giữ nguyên secret và KV cũ.
 
 ## 10. Gỡ / cài lại
 
